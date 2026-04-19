@@ -23,6 +23,11 @@ Secrets needed: `GROQ_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TO`, `TEL
 
 ---
 
+### Scrape Twitter/X accounts for relevant posts
+Monitor a curated list of ML/AI accounts and pull their recent posts as a source. Needs either the X API (paid) or a scraping approach. Output should plug into the existing `fetch_all()` pipeline as another `list[NewsItem]`.
+
+---
+
 ## Refactoring
 
 ### ABC interfaces for fetcher, filter and notifier
