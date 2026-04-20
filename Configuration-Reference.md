@@ -58,9 +58,9 @@ path = "data/history.json"
 
 ```toml
 [filter]
-max_input_items = 50
-max_workers = 3
-min_score = 6
+max_input_items = 30
+max_workers = 2
+min_score = 7
 temperature = 0.1
 max_tokens = 1024
 system_prompt = "..."
@@ -68,19 +68,38 @@ system_prompt = "..."
 
 | Key | Type | Description |
 |---|---|---|
-| `max_input_items` | int | Cap on how many items are sent to the LLM per run, taken from the front of the deduped list. Keeps costs and rate-limit exposure predictable. |
-| `max_workers` | int | Number of parallel Groq API calls. Higher = faster, but hits TPM rate limits sooner. 3 is a safe default for the free tier. |
-| `min_score` | int | Minimum score (1–10) an item must receive to be kept. 6 is the default; raise to 7–8 for a tighter digest. |
+| `max_input_items` | int | Cap on how many items are sent to the LLM per run, after prefiltering. Keeps costs and rate-limit exposure predictable. |
+| `max_workers` | int | Number of parallel Groq API calls. Higher = faster, but hits TPM rate limits sooner. 2 is a safe default for the free tier. |
+| `min_score` | int | Minimum score (1–10) an item must receive to be kept. Default is 7; raise to 8–9 for a tighter digest. |
 | `temperature` | float | LLM sampling temperature. Low (0.1) keeps scoring consistent and deterministic across runs. |
 | `max_tokens` | int | Max tokens for the LLM response. The expected JSON output is short (~30 tokens), but reasoning models need headroom for their `<think>` block. |
 | `system_prompt` | string | The editorial instructions given to the model. This is where the filtering personality lives — edit this to change what gets kept. |
 
 ### Tuning the filter
 
-- **Too much noise getting through?** Raise `min_score` to 7 or 8.
+- **Too much noise getting through?** Raise `min_score` to 8 or 9, or tighten the system prompt.
 - **Too many items getting dropped?** Lower `min_score` or soften the system prompt.
 - **Runs too slow?** Raise `max_workers` (watch for 429s) or lower `max_input_items`.
-- **Rate limits hitting hard?** Lower `max_workers` to 1–2.
+- **Rate limits hitting hard?** Lower `max_workers` to 1.
+
+---
+
+## `[prefilter]`
+
+```toml
+[prefilter]
+keywords = ["llm", "language model", "transformer", ...]
+blacklist = ["hiring", "hackathon", "funding", ...]
+max_age_hours = 24
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `keywords` | array of strings | An item must match at least one of these (case-insensitive, checked against `title + summary`) to proceed to LLM filtering. |
+| `blacklist` | array of strings | Items matching any of these are dropped before keyword checking. Takes priority over keywords. |
+| `max_age_hours` | int | Maximum age of an item's `published` date. Items older than this are dropped. Items with no date pass through. |
+
+Prefiltering runs before any LLM calls and is cheap — it only does string matching. Use it aggressively to keep LLM costs low.
 
 ---
 

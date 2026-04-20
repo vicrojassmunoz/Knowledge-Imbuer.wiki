@@ -10,7 +10,7 @@ This wiki covers the internals of Knowledge Imbuer in more depth than the README
 
 ## Quick orientation
 
-The whole pipeline lives in four modules under `src/` and is orchestrated by `main.py`:
+The whole pipeline lives in five modules under `src/` and is orchestrated by `main.py`:
 
 ```
 main.py
@@ -18,8 +18,15 @@ main.py
     ├── config.py     # loads config.toml + .env, exports named constants
     ├── fetcher.py    # HTTP fetching, NewsItem model
     ├── dedup.py      # seen-URL history, backed by data/history.json
-    ├── filter.py     # LLM scoring via Groq
+    ├── filter.py     # keyword prefilter + LLM scoring via Groq
     └── notifier.py   # Telegram + email delivery
+tests/
+    ├── conftest.py   # shared fixtures, env setup
+    ├── test_fetcher.py
+    ├── test_dedup.py
+    ├── test_filter.py
+    ├── test_notifier.py
+    └── test_main.py
 ```
 
 Data flows as a `list[NewsItem]` through each stage. Nothing persists between stages except the history file, which is only written after a successful notification.

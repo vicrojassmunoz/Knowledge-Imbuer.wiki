@@ -2,12 +2,12 @@
 
 ## Pipeline overview
 
-`main.py` runs four stages in sequence. Each stage gets a `list[NewsItem]` and returns one (or a tuple). If any stage returns empty, the pipeline aborts early with a warning rather than sending an empty digest.
+`main.py` runs five stages in sequence. Each stage gets a `list[NewsItem]` and returns one (or a tuple). If any stage returns empty, the pipeline aborts early with a warning rather than sending an empty digest.
 
 ```
 fetch_all()
-    └─► filter_seen()          # dedup against history
-            └─► filter_all()   # LLM scoring
+    └─► filter_seen()            # dedup against history
+            └─► filter_all()     # keyword prefilter, then LLM scoring
                     └─► notify_all()
                             └─► save_history()  # only on success
 ```
@@ -70,19 +70,31 @@ History is capped at `max_entries` (default 500) on save — the oldest entries 
 
 ## `src/filter.py`
 
-**Responsibility:** score each item with an LLM and keep only the ones worth sending.
+**Responsibility:** remove noise cheaply, then score what remains with an LLM.
 
-Each item is sent to Groq with the system prompt from `config.toml`. The prompt instructs the model to return strict JSON:
+### Prefilter
+
+Before any LLM calls, `prefilter()` drops items using three fast rules (in order):
+
+1. **Age** — items older than `max_age_hours` (default 24h) are dropped. Items with no `published` date pass through.
+2. **Blacklist** — items whose title+summary contain any blacklist term (hiring, funding, hackathon, etc.) are dropped.
+3. **Keyword** — items must match at least one keyword (llm, transformer, benchmark, github, etc.) to pass.
+
+Matching is case-insensitive and done on the concatenated `title + summary` string.
+
+### LLM filter
+
+Each surviving item is sent to Groq with the system prompt from `config.toml`. The prompt instructs the model to return strict JSON:
 
 ```json
 {"keep": true, "score": 8, "one_liner": "..."}
 ```
 
-Items pass if `keep == true` AND `score >= min_score`. Passing items get their `one_liner` field populated — this is the summary shown in the digest.
+Items pass if `keep == true` AND `score >= min_score` (default 7). Passing items get their `one_liner` field populated — this is the summary shown in the digest. Up to `max_input_items` (default 30) items are sent per run.
 
 ### Parallelism
 
-Calls are parallelized via `ThreadPoolExecutor(max_workers=FILTER_MAX_WORKERS)`. Workers fire simultaneously, so `max_workers` directly trades throughput against rate limit pressure. At 3 workers, 50 items take roughly 17 sequential "slots" against Groq's TPM cap.
+LLM calls are parallelized via `ThreadPoolExecutor(max_workers=FILTER_MAX_WORKERS)`. Workers fire simultaneously, so `max_workers` directly trades throughput against rate limit pressure. At 2 workers, 30 items take roughly 15 sequential "slots" against Groq's TPM cap.
 
 ### Reasoning model handling
 
