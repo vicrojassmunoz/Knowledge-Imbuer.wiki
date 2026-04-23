@@ -9,10 +9,10 @@ Replace the flat `data/history.json` (URL hashes) with a vector DB (e.g. ChromaD
 The current dedup is exact (MD5 of URL). The same story covered by multiple sources will appear multiple times. Add a second pass after `filter_seen()` that clusters items by embedding similarity and keeps only the highest-scoring representative from each cluster. Needs an embedding model (e.g. a small local one or a Groq/OpenAI embeddings call).
 
 ### Reddit as a source
-Add `fetch_reddit()` to `src/fetcher.py` using the JSON API (`reddit.com/r/MachineLearning/top.json`, `r/LocalLLaMA`, etc. — no auth needed for read-only). Plug it into `fetch_all()` like `fetch_hn()`. Subreddits and min-upvotes should be configurable in `config.toml` under `[reddit]`.
+Implement `RedditFetcher(BaseFetcher)` in `src/fetcher.py` using the JSON API (`reddit.com/r/MachineLearning/top.json`, `r/LocalLLaMA`, etc. — no auth needed for read-only). Subreddits and min-upvotes should be configurable in `config.toml` under `[reddit]`. See [Extending](Extending) for the pattern.
 
 ### Fallback model chain
-If the primary Groq model returns an error or a non-parseable response, retry with the next model in a configured list before dropping the item. Add a `fallback_models` key to `[models]` in `config.toml` and update `filter_item()` to iterate through them on failure.
+If the primary Groq model returns an error or a non-parseable response, retry with the next model in a configured list before dropping the item. Add a `fallback_models` key to `[models]` in `config.toml` and update `GroqFilter.filter_item()` to iterate through them on failure.
 
 ### Retry failed items on the next run
 Items that were fetched and passed dedup but failed at the LLM filter step (due to API errors, not score) are silently lost. Persist them to a `data/retry_queue.json` and prepend them to the next run's input before prefiltering.
@@ -48,30 +48,8 @@ Monitor a curated list of ML/AI accounts and pull their recent posts as a source
 
 ## Refactoring
 
-### ABC interfaces for fetcher, filter and notifier
-The three modules have hardcoded implementations with `# TODO: Interface it` comments. Define abstract base classes so sources, LLM clients, and notification channels can be swapped without touching the pipeline.
-
-Rough sketch:
-- `BaseFetcher` → `fetch() -> list[NewsItem]`
-- `BaseFilter` → `filter(items) -> list[NewsItem]`
-- `BaseNotifier` → `notify(items) -> bool`
-
 ### Batch LLM calls
-Currently one Groq API call per item. A single call with all items in the context would be faster and cheaper — worth testing whether scoring quality holds up with batching.
+Currently one Groq API call per item in `GroqFilter`. A single call with all items in the context would be faster and cheaper — worth testing whether scoring quality holds up with batching.
 
 ### Weighted source priority
 Not all sources are equally noisy. Consider giving higher-signal sources (e.g. HF Daily Papers) a higher share of `max_input_items` instead of taking the front of a mixed list.
-
----
-
-## Housekeeping
-
-### `EMAIL_TO` defined twice in `config.py`
-Lines 36 and 53 both assign `EMAIL_TO = os.getenv("EMAIL_TO")`. The second one silently overwrites the first. Clean up.
-
-### Logging level from environment
-`setup_logging()` has a hardcoded `INFO` level with a TODO comment. Read it from an env var (`LOG_LEVEL`) so it can be set to `DEBUG` locally without touching code.
-
-### `data/` directory not guaranteed to exist
-If `data/history.json` doesn't exist yet, `save_history()` will fail silently. Add a `data/.gitkeep` to the repo or create the directory in `save_history()` if missing.
-

@@ -50,7 +50,7 @@ path = "data/history.json"
 | Key | Type | Description |
 |---|---|---|
 | `max_entries` | int | Maximum number of URL hashes to keep in history. When the file exceeds this, the oldest entries are trimmed on save. 500 covers roughly a week of runs at default volume. |
-| `path` | string | Path to the history file, relative to the project root. The `data/` directory must exist. |
+| `path` | string | Path to the history file, relative to the project root. The `data/` directory is created automatically if it doesn't exist. |
 
 ---
 
@@ -122,16 +122,16 @@ To add a new model, add a key with its Groq model ID and update `active`.
 
 ---
 
-## `[email]`
+## `[logging]`
 
 ```toml
-[email]
-port = 465
+[logging]
+level = "INFO"
 ```
 
 | Key | Type | Description |
 |---|---|---|
-| `port` | int | SMTP port. 465 = SSL. Currently unused by the notifier (which uses Resend's API, not raw SMTP), but kept for a future SMTP path. |
+| `level` | string | Log level passed to Python's `logging` module. Set to `"DEBUG"` locally for verbose output. Accepts any standard level name (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 
 ---
 
@@ -145,5 +145,3 @@ port = 465
 | `EMAIL_TO` | yes | Recipient address for the digest. |
 | `TELEGRAM_TOKEN` | yes | Token for your Telegram bot (from @BotFather). |
 | `TELEGRAM_CHAT_ID` | yes | Chat or channel ID to send the digest to. |
-| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | no | SMTP credentials, reserved for a future raw-SMTP notifier. |
-| `GEMINI_API_KEY` | no | Reserved, not used yet. |
