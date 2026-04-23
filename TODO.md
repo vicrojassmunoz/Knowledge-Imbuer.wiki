@@ -2,9 +2,6 @@
 
 ## New features
 
-### Score-based sorting
-Sort the final kept items by LLM score descending before sending, so the highest-signal items always appear first in the digest regardless of fetch order. One-line change in `filter_all()` before returning `results`.
-
 ### Upgrade storage to a vector database
 Replace the flat `data/history.json` (URL hashes) with a vector DB (e.g. ChromaDB or LanceDB — both embedded, no server needed). Each ingested item gets stored with its embedding alongside its hash and metadata (title, source, score, timestamp). This enables two things at once: exact dedup by hash (same as today) and semantic dedup by similarity search. Also unlocks retrieval for the Web UI and long-term trend queries without parsing JSONL. Migration path: on first run with the new backend, bulk-import existing hashes as tombstone records with no embeddings, then backfill embeddings lazily.
 
@@ -78,11 +75,3 @@ Lines 36 and 53 both assign `EMAIL_TO = os.getenv("EMAIL_TO")`. The second one s
 ### `data/` directory not guaranteed to exist
 If `data/history.json` doesn't exist yet, `save_history()` will fail silently. Add a `data/.gitkeep` to the repo or create the directory in `save_history()` if missing.
 
----
-
-## Done
-
-- ~~**Fix Arxiv RSS URLs**~~ — switched to `rss.arxiv.org/rss/cs.AI` and `cs.LG`, confirmed working. Papers With Code replaced with HF Daily Papers.
-- ~~**`digest.yml` GitHub Actions workflow**~~ — added at `.github/workflows/digest.yml`, runs at 08:00 and 18:00 UTC daily with `workflow_dispatch` for manual triggers.
-- ~~**Prefilter stage**~~ — implemented in `src/filter.py` as `prefilter()`. Drops old items, blacklisted terms, and non-keyword matches before any LLM call.
-- ~~**Fix `limited` variable unused in `filter.py`**~~ — `filter_all()` now correctly iterates over `limited` instead of the full `prefiltered` list.
