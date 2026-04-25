@@ -1,19 +1,5 @@
 # TODO
 
-## New features
-
-~~### Upgrade storage to a vector database~~
-~~Replace the flat `data/history.json` (URL hashes) with a vector DB...~~
-**Done** — storage is now Supabase (`src/vector_store.py`). Items are stored with embeddings, metadata, and hash for exact + semantic dedup.
-
-~~### Dedup by semantic similarity~~
-~~The current dedup is exact (MD5 of URL)...~~
-**Done** — `vector_store.filter_seen()` runs a two-pass dedup: exact hash lookup, then cosine similarity search via `sentence-transformers` + Supabase RPC at threshold 0.8.
-
-~~### Reddit as a source~~
-~~Implement `RedditFetcher(BaseFetcher)` in `src/fetcher.py`...~~
-**Done** — `RedditFetcher` is implemented in `src/fetcher.py`. Configure subreddits under `[reddit]` in `configs/config.toml`.
-
 ### Fallback model chain
 If the primary Groq model returns an error or a non-parseable response, retry with the next model in a configured list before dropping the item. Add a `fallback_models` key to `[models]` in `config.toml` and update `GroqFilter.filter_item()` to iterate through them on failure.
 
