@@ -15,18 +15,20 @@ The whole pipeline lives in five modules under `src/` and is orchestrated by `ma
 ```
 main.py
 └── src/
-    ├── config.py     # loads config.toml + .env, exports named constants
-    ├── fetcher.py    # HTTP fetching, NewsItem model
-    ├── dedup.py      # seen-URL history, backed by data/history.json
-    ├── filter.py     # keyword prefilter + LLM scoring via Groq
-    └── notifier.py   # Telegram + email delivery
+    ├── config.py        # loads configs/config.toml + .env, exports named constants
+    ├── fetcher.py       # HTTP fetching, NewsItem model
+    ├── vector_store.py  # Supabase-backed dedup (exact hash + semantic similarity)
+    ├── filter.py        # keyword prefilter + LLM scoring via Groq
+    └── notifier.py      # Telegram + email delivery
+configs/
+    ├── config.toml      # production settings
+    └── test.toml        # test settings
 tests/
-    ├── conftest.py   # shared fixtures, env setup
+    ├── conftest.py      # shared fixtures, env setup
     ├── test_fetcher.py
-    ├── test_dedup.py
     ├── test_filter.py
     ├── test_notifier.py
     └── test_main.py
 ```
 
-Data flows as a `list[NewsItem]` through each stage. Nothing persists between stages except the history file, which is only written after a successful notification.
+Data flows as a `list[NewsItem]` through each stage. Nothing persists between stages — items are only written to Supabase after a successful notification.

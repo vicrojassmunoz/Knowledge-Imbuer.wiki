@@ -8,7 +8,7 @@ The codebase has three clear extension points built around abstract base classes
 
 ### RSS feed
 
-Add an entry to `config.toml`:
+Add an entry to `configs/config.toml`:
 
 ```toml
 [rss_sources]
@@ -27,19 +27,21 @@ Implement `BaseFetcher` and pass an instance to `fetch_all()`:
 ```python
 from src.fetcher import BaseFetcher, NewsItem, HNFetcher, RSSFetcher
 
-class RedditFetcher(BaseFetcher):
+class HackerNewsJobsFetcher(BaseFetcher):
     def fetch(self) -> list[NewsItem]:
         # your logic here
-        return [NewsItem(title=..., url=..., source="Reddit")]
+        return [NewsItem(title=..., url=..., source="HN Jobs")]
 
 raw_items = fetch_all(fetchers=[
     *[RSSFetcher(url, name) for url, name in RSS_SOURCES],
     HNFetcher(),
-    RedditFetcher(),
+    HackerNewsJobsFetcher(),
 ])
 ```
 
 The only contract is: implement `fetch() -> list[NewsItem]` and set a meaningful `source` field.
+
+> **Note:** Reddit is already implemented as `RedditFetcher` in `src/fetcher.py` and runs by default. Configure which subreddits to monitor under `[reddit]` in `configs/config.toml`.
 
 ---
 
@@ -104,7 +106,7 @@ success = notify_all(kept_items)       # only Telegram + email gate history
 
 ## Changing the editorial filter
 
-The filtering behavior is entirely controlled by the system prompt in `config.toml`. The model is just enforcing the rules you give it.
+The filtering behavior is entirely controlled by the system prompt in `configs/config.toml`. The model is just enforcing the rules you give it.
 
 A few things worth knowing:
 

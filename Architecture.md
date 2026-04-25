@@ -2,17 +2,18 @@
 
 ## Pipeline overview
 
-`main.py` runs five stages in sequence. Each stage gets a `list[NewsItem]` and returns one (or a tuple). If any stage returns empty, the pipeline aborts early with a warning rather than sending an empty digest.
+`main.py` runs five stages in sequence. Each stage gets a `list[NewsItem]` and returns one. If any stage returns empty, the pipeline aborts early with a warning rather than sending an empty digest.
 
 ```
 fetch_all()
-    └─► filter_seen()            # dedup against history
-            └─► filter_all()     # keyword prefilter, then LLM scoring
-                    └─► notify_all()
-                            └─► save_history()  # only on success
+    └─► prefilter()              # keyword/blacklist/age filtering (no LLM cost)
+            └─► filter_seen()   # dedup against Supabase (exact + semantic)
+                    └─► filter_all()     # LLM scoring via Groq
+                            └─► notify_all()
+                                    └─► save_items()  # only on success
 ```
 
-History is intentionally saved last. If notification fails, the items are not marked as seen, so they'll be retried on the next run.
+Items are intentionally saved last. If notification fails, nothing is written to Supabase, so the same items will be retried on the next run.
 
 ---
 
@@ -54,27 +55,37 @@ class BaseFetcher(ABC):
 
 - `RSSFetcher(url, source_name)` — uses `feedparser` to parse any RSS/Atom feed. Maps `entry.link` → `url`, `entry.summary` → `summary`.
 - `HNFetcher(query, min_points)` — hits the [HN Algolia API](https://hn.algolia.com/api). Falls back to the HN item URL if the story has no external link.
-- `fetch_all(fetchers=None)` — fires all sources in parallel via `ThreadPoolExecutor`. Defaults to `[RSSFetcher(...) for each RSS source] + [HNFetcher()]`. Pass a custom list to override.
+- `RedditFetcher(subreddit, sort, min_upvotes, max_results)` — hits the Reddit JSON API (no auth). Filters out low-upvote posts and discussion-only threads. Subreddits and thresholds are configurable via `[reddit]` in `configs/config.toml`.
+- `fetch_all(fetchers=None)` — fires all sources in parallel via `ThreadPoolExecutor`. Pass a custom list to override the defaults.
 
 ---
 
-## `src/dedup.py`
+## `src/vector_store.py`
 
-**Responsibility:** filter out items already seen in previous runs.
+**Responsibility:** deduplicate items against Supabase using two passes, and persist kept items after notification.
 
-History is stored as a flat JSON array of URL hashes at `data/history.json` (path configurable). On load it becomes a `set[str]` for O(1) lookups. The `data/` directory is created automatically if it doesn't exist.
+### Exact dedup
+
+All incoming URL hashes are checked against the `items` table in Supabase in batches of 200. Items whose hash already exists are dropped immediately.
+
+### Semantic dedup
+
+For each item that survives the hash check, an embedding is generated from `title + summary` using `sentence-transformers` (`all-MiniLM-L6-v2`). A Supabase RPC (`match_items`) runs a vector similarity search with a cosine threshold of 0.8. Items that exceed the threshold are considered duplicates and dropped, even if their URL is different.
 
 ```python
-def filter_seen(items) -> tuple[list[NewsItem], set[str]]:
-    history = load_history()
-    new_items = [item for item in items if item.hash not in history]
-    updated_history = history | {item.hash for item in new_items}
-    return new_items, updated_history
+def filter_seen(items: list[NewsItem]) -> list[NewsItem]:
+    # 1. batch hash lookup — O(1) per item
+    seen_hashes = _get_seen_hashes([item.hash for item in items])
+    candidates = [item for item in items if item.hash not in seen_hashes]
+
+    # 2. semantic similarity — one embedding + vector search per candidate
+    new_items = [item for item in candidates if not is_similar(item)]
+    return new_items
 ```
 
-`filter_seen` returns both the filtered list and the *updated* history set. The updated set is passed along and only written to disk by `save_history()` after notification succeeds. This means a failed run won't silently skip items next time.
+### Saving items
 
-History is capped at `max_entries` (default 500) on save — the oldest entries are dropped.
+`save_items(items)` is called by `main.py` only after `notify_all()` returns `True`. Each item is upserted with its hash, metadata, and embedding so it's available for both exact and semantic dedup on future runs.
 
 ---
 
@@ -107,7 +118,7 @@ Matching is case-insensitive and done on the concatenated `title + summary` stri
 
 ### LLM filter
 
-Each surviving item is sent to Groq via `GroqFilter.filter_item()` with the system prompt from `config.toml`. The prompt instructs the model to return strict JSON:
+Each surviving item is sent to Groq via `GroqFilter.filter_item()` with the system prompt from `configs/config.toml`. The prompt instructs the model to return strict JSON:
 
 ```json
 {"keep": true, "score": 8, "one_liner": "..."}
@@ -156,7 +167,7 @@ Each notifier owns both its formatting and its delivery — `format()` produces 
 - **`TelegramNotifier`** — formats as an HTML-tagged message and sends via the Bot API. Uses `<b>`, `<a>`, `<i>`, `<code>` tags. `disable_web_page_preview` is set to avoid Telegram generating link previews for 20+ items.
 - **`ResendEmailNotifier`** — formats as an HTML table and sends via [Resend](https://resend.com). Each row has the title (linked), one-liner, and source.
 
-`notify_all(items, notifiers=None)` defaults to `[TelegramNotifier(), ResendEmailNotifier()]`. Pass a custom list to override. It returns `True` only if **all** notifiers succeed — a failure in any one prevents history from being saved, so nothing is silently lost.
+`notify_all(items, notifiers=None)` defaults to `[TelegramNotifier(), ResendEmailNotifier()]`. Pass a custom list to override. It returns `True` only if **all** notifiers succeed — a failure in any one prevents `save_items()` from running, so nothing is silently lost.
 
 ---
 
@@ -164,8 +175,8 @@ Each notifier owns both its formatting and its delivery — `format()` produces 
 
 **Responsibility:** single source of truth for all configuration.
 
-Loads `config.toml` at import time using the stdlib `tomllib` and exposes everything as module-level constants. Also loads `.env` via `python-dotenv`. Anything from `config.toml` becomes a named constant (e.g. `FILTER_MIN_SCORE`); secrets come from environment variables.
+Loads `configs/config.toml` at import time using the stdlib `tomllib` and exposes everything as module-level constants. Also loads `.env` via `python-dotenv`. Anything from `configs/config.toml` becomes a named constant (e.g. `FILTER_MIN_SCORE`); secrets come from environment variables.
 
 All other modules import only from `src.config` — they never touch the TOML or `.env` directly.
 
-`setup_logging()` reads the log level from `[logging] level` in `config.toml` (default `"INFO"`).
+`setup_logging()` reads the log level from `[logging] level` in `configs/config.toml` (default `"INFO"`).

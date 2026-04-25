@@ -1,6 +1,6 @@
 # Configuration Reference
 
-All tunable parameters live in `config.toml` at the project root. Secrets (API keys, credentials) are loaded from `.env` and are documented at the bottom.
+All tunable parameters live in `configs/config.toml`. Secrets (API keys, credentials) are loaded from `.env` and are documented at the bottom.
 
 ---
 
@@ -39,18 +39,25 @@ url = "https://hn.algolia.com/api/v1/search"
 
 ---
 
-## `[history]`
+## `[reddit]`
 
 ```toml
-[history]
-max_entries = 500
-path = "data/history.json"
+[reddit]
+base_url = "https://www.reddit.com"
+min_upvotes = 50
+max_results = 25
+subreddits = [
+    { name = "MachineLearning", sort = "hot" },
+    { name = "LocalLLaMA", sort = "hot" },
+]
 ```
 
 | Key | Type | Description |
 |---|---|---|
-| `max_entries` | int | Maximum number of URL hashes to keep in history. When the file exceeds this, the oldest entries are trimmed on save. 500 covers roughly a week of runs at default volume. |
-| `path` | string | Path to the history file, relative to the project root. The `data/` directory is created automatically if it doesn't exist. |
+| `base_url` | string | Reddit JSON API base URL. No reason to change this. |
+| `min_upvotes` | int | Minimum upvotes a post must have to be included. |
+| `max_results` | int | Maximum posts to fetch per subreddit per run. |
+| `subreddits` | array of `{name, sort}` | Subreddits to monitor. `sort` can be `hot`, `top`, or `new`. |
 
 ---
 
@@ -140,6 +147,8 @@ level = "INFO"
 | Variable | Required | Description |
 |---|---|---|
 | `GROQ_API_KEY` | yes | Groq API key for LLM filtering. |
+| `SUPABASE_URL` | yes | Supabase project URL (e.g. `https://xyz.supabase.co`). |
+| `SUPABASE_KEY` | yes | Supabase anon or service role key. |
 | `RESEND_API_KEY` | yes | Resend API key for email delivery. |
 | `EMAIL_FROM` | yes | Sender address (must be verified in Resend). |
 | `EMAIL_TO` | yes | Recipient address for the digest. |

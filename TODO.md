@@ -2,14 +2,17 @@
 
 ## New features
 
-### Upgrade storage to a vector database
-Replace the flat `data/history.json` (URL hashes) with a vector DB (e.g. ChromaDB or LanceDB — both embedded, no server needed). Each ingested item gets stored with its embedding alongside its hash and metadata (title, source, score, timestamp). This enables two things at once: exact dedup by hash (same as today) and semantic dedup by similarity search. Also unlocks retrieval for the Web UI and long-term trend queries without parsing JSONL. Migration path: on first run with the new backend, bulk-import existing hashes as tombstone records with no embeddings, then backfill embeddings lazily.
+~~### Upgrade storage to a vector database~~
+~~Replace the flat `data/history.json` (URL hashes) with a vector DB...~~
+**Done** — storage is now Supabase (`src/vector_store.py`). Items are stored with embeddings, metadata, and hash for exact + semantic dedup.
 
-### Dedup by semantic similarity
-The current dedup is exact (MD5 of URL). The same story covered by multiple sources will appear multiple times. Add a second pass after `filter_seen()` that clusters items by embedding similarity and keeps only the highest-scoring representative from each cluster. Needs an embedding model (e.g. a small local one or a Groq/OpenAI embeddings call).
+~~### Dedup by semantic similarity~~
+~~The current dedup is exact (MD5 of URL)...~~
+**Done** — `vector_store.filter_seen()` runs a two-pass dedup: exact hash lookup, then cosine similarity search via `sentence-transformers` + Supabase RPC at threshold 0.8.
 
-### Reddit as a source
-Implement `RedditFetcher(BaseFetcher)` in `src/fetcher.py` using the JSON API (`reddit.com/r/MachineLearning/top.json`, `r/LocalLLaMA`, etc. — no auth needed for read-only). Subreddits and min-upvotes should be configurable in `config.toml` under `[reddit]`. See [Extending](Extending) for the pattern.
+~~### Reddit as a source~~
+~~Implement `RedditFetcher(BaseFetcher)` in `src/fetcher.py`...~~
+**Done** — `RedditFetcher` is implemented in `src/fetcher.py`. Configure subreddits under `[reddit]` in `configs/config.toml`.
 
 ### Fallback model chain
 If the primary Groq model returns an error or a non-parseable response, retry with the next model in a configured list before dropping the item. Add a `fallback_models` key to `[models]` in `config.toml` and update `GroqFilter.filter_item()` to iterate through them on failure.
