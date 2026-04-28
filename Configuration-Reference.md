@@ -117,15 +117,18 @@ Prefiltering runs before any LLM calls and is cheap — it only does string matc
 qwen = "qwen/qwen3-32b"
 llama = "llama-3.3-70b-versatile"
 scout = "meta-llama/llama-4-scout-17b-16e-instruct"
+deepseek = "deepseek-r1-distill-llama-70b"
 active = "qwen"
+fallback_order = ["qwen", "llama", "scout", "deepseek"]
 ```
 
 | Key | Type | Description |
 |---|---|---|
-| `qwen` / `llama` / `scout` | string | Groq model IDs. |
-| `active` | string | Which model alias to use. Must match one of the keys above. |
+| `qwen` / `llama` / `scout` / `deepseek` | string | Groq model IDs. Keys are aliases — the values are the actual Groq model identifiers. |
+| `active` | string | Primary model alias. Must match one of the alias keys above. |
+| `fallback_order` | array of strings | Ordered list of model aliases to try per item. On any API exception the next model in the list is tried; a low-score or `keep: false` response returns immediately without fallback. |
 
-To add a new model, add a key with its Groq model ID and update `active`.
+To add a new model: add a key with its Groq model ID, then append the alias to `fallback_order`. To promote a model to primary, change `active` — it doesn't need to be first in `fallback_order` (though keeping them aligned avoids confusion).
 
 ---
 

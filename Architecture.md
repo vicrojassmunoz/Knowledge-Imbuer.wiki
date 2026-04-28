@@ -126,20 +126,26 @@ Each surviving item is sent to Groq via `GroqFilter.filter_item()` with the syst
 
 Items pass if `keep == true` AND `score >= min_score` (default 7). Passing items get their `one_liner` and `score` fields populated. The final list is **sorted by score descending** so the highest-signal items always appear first in the digest regardless of fetch order. Up to `max_input_items` (default 30) items are sent per run.
 
+### Fallback chain
+
+`filter_item` tries models in the order defined by `fallback_order` in `[models]`. If a model raises any exception (rate limit, timeout, network error), it logs a warning and moves to the next model. Only after all models are exhausted does the item get dropped with reason `llm_error`. A low-score or `keep: false` response is a content decision — it returns immediately without trying other models.
+
+Default chain: **Qwen3-32B → Llama 3.3 70B → Llama 4 Scout → DeepSeek R1**
+
 ### Parallelism
 
 LLM calls are parallelized via `ThreadPoolExecutor(max_workers=FILTER_MAX_WORKERS)`. Workers fire simultaneously, so `max_workers` directly trades throughput against rate limit pressure. At 2 workers, 30 items take roughly 15 sequential "slots" against Groq's TPM cap.
 
 ### Reasoning model handling
 
-Qwen3 returns a `<think>...</think>` block before the JSON when thinking is enabled. The filter strips it:
+Qwen3 and DeepSeek R1 return a `<think>...</think>` block before the JSON when thinking is enabled. The filter strips it:
 
 ```python
 if "</think>" in raw:
     raw = raw.split("</think>")[-1].strip()
 ```
 
-If parsing fails for any reason, the item is silently dropped and logged as an error (not a crash).
+If JSON parsing fails, the exception is caught and the next fallback model is tried.
 
 ---
 
