@@ -1,31 +1,13 @@
 # TODO
 
-### Fallback model chain
-If the primary Groq model returns an error or a non-parseable response, retry with the next model in a configured list before dropping the item. Add a `fallback_models` key to `[models]` in `config.toml` and update `GroqFilter.filter_item()` to iterate through them on failure.
-
 ### Retry failed items on the next run
 Items that were fetched and passed dedup but failed at the LLM filter step (due to API errors, not score) are silently lost. Persist them to a `data/retry_queue.json` and prepend them to the next run's input before prefiltering.
 
 ### Health check notification
 If a run produces zero items after filtering (not because there's nothing new, but because all stages returned empty due to errors), send a short Telegram message flagging it. Useful when running unattended on a schedule — silent failures are hard to notice otherwise.
 
-### Run summary notification
-After each successful run, append a brief stats footer to the Telegram digest:
-- items fetched / survived dedup / passed prefilter / kept by LLM
-- which sources contributed items
-- run duration
-
-Gives a quick sense of pipeline health without digging into logs.
-
-### Track filter stats over time
-Write per-run stats (timestamp, fetched, deduped, prefiltered, kept, sources breakdown) to `data/stats.jsonl` (one JSON object per line). Enables trend analysis — e.g. noticing if a source is consistently contributing 0 items, or if score thresholds are drifting. No external dependency needed.
-
 ### On-demand Telegram trigger
 Add a lightweight Telegram bot polling loop (or webhook) that listens for a `/run` command and triggers the pipeline immediately, outside the scheduled cron. Useful for testing and for grabbing a digest mid-day. The bot token is already available in config.
-
-### Web UI
-A minimal read-only web interface to browse past digests stored from `data/stats.jsonl` and optionally a `data/digests/` archive. Could be a simple FastAPI + Jinja2 app or a static site generated after each run. Scope TBD — at minimum: list of runs, items per run, scores.
-
 ---
 
 ## High priority
